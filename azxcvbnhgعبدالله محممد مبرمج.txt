@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام كاشير سوبر ماركت (POS)</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --secondary: #0284c7;
+      --accent: #f59e0b;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    header {
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+      color: #fff;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .brand { font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .nav-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+      font-size: 0.9rem;
+    }
+    button:hover { filter: brightness(0.95); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: var(--secondary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #111827; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-light { background: #e2e8f0; color: #0f172a; }
+    .btn-outline-white { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.35); }
+
+    .badge-alert {
+      background: var(--danger);
+      color: #fff;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    main { flex: 1; padding: 14px; max-width: 1450px; width: 100%; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .pos-grid {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .pos-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+
+    .barcode-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+
+    .customer-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .customer-row label { font-weight: 700; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 8px; text-align: right; font-size: 0.9rem; }
+    th { background: #f8fafc; font-weight: 700; }
+    .low-stock { background: #fef2f2 !important; color: var(--danger); font-weight: 700; }
+
+    .summary-box { margin-top: 12px; background: #f8fafc; border-radius: 10px; padding: 12px; border: 1px solid var(--border); }
+    .summary-line { display: flex; justify-content: space-between; margin: 6px 0; font-size: 1rem; }
+    .summary-total { font-size: 1.35rem; font-weight: 800; color: var(--primary-dark); border-top: 1px dashed var(--border); padding-top: 8px; }
+
+    .quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+    .quick-btn {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      padding: 12px 8px;
+      border-radius: 10px;
+      text-align: center;
+      font-weight: 700;
+    }
+    .quick-btn small { display: block; color: #047857; margin-top: 3px; }
+
+    .shortcuts-hint { margin-top: 12px; font-size: 0.82rem; color: var(--muted); line-height: 1.7; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.55);
+      display: none; align-items: center; justify-content: center; z-index: 1000; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; width: 100%; max-width: 540px;
+      padding: 18px; box-shadow: 0 20px 45px rgba(0,0,0,0.25); max-height: 90vh; overflow-y: auto;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .modal-header h3 { margin: 0; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 18px; background: #0f172a; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-weight: 600; z-index: 2000;
+      opacity: 0; transform: translateY(10px); transition: 0.2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Receipt Print */
+    #receiptArea { display: none; }
+    @media print {
+      body > *:not(#receiptArea) { display: none !important; }
+      #receiptArea {
+        display: block !important; width: 80mm; margin: 0 auto; font-size: 12px; color: #000;
+      }
+      #receiptArea h2, #receiptArea p { text-align: center; margin: 4px 0; }
+      #receiptArea table { width: 100%; border-collapse: collapse; }
+      #receiptArea th, #receiptArea td { border-bottom: 1px dashed #000; padding: 4px 2px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🛒 كاشير السوبر ماركت</span>
+      <span id="lowStockBadge" class="badge-alert" title="أصناف أقل من 5 قطع">نواقص: 0</span>
+    </div>
+    <div class="nav-btns">
+      <button class="btn-outline-white" onclick="switchView('pos')">الكاشير</button>
+      <button class="btn-outline-white" onclick="switchView('inventory')">المخزن والأصناف</button>
+      <button class="btn-outline-white" onclick="switchView('reports')">تقرير اليوم</button>
+      <button class="btn-accent" onclick="exportBackup()">تصدير .json</button>
+      <button class="btn-light" onclick="document.getElementById('importFile').click()">استيراد .json</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importBackup(event)" />
+    </div>
+  </header>
+
+  <main>
+    <!-- شاشة الكاشير -->
+    <section id="view-pos" class="view active">
+      <div class="pos-grid">
+        <div class="card">
+          <div class="barcode-row">
+            <input id="barcodeInput" type="text" placeholder="امسح الباركود أو اكتب رقمه واضغط Enter (اكتب 123 للخصومات)..." autocomplete="off" />
+            <button class="btn-secondary" onclick="toggleCamera()">📷 الكاميرا</button>
+            <button class="btn-primary" onclick="handleBarcodeSubmit()">إضافة</button>
+          </div>
+          <div id="cameraBox" style="display:none; margin-bottom:12px;">
+            <div id="qr-reader" style="width:100%;"></div>
+          </div>
+
+          <div class="customer-row">
+            <label for="customerType">العميل / العضو:</label>
+            <select id="customerType" style="max-width:260px;" onchange="renderCart()">
+              <option value="عميل نقدي">عميل نقدي</option>
+              <option value="عضو VIP">عضو VIP</option>
+              <option value="حساب آجل">حساب آجل</option>
+            </select>
+            <button class="btn-accent" onclick="openDiscountModal()">خصومات (123)</button>
+            <button class="btn-secondary" onclick="openOffersModal()">عروض خاصة</button>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>الصنف</th>
+                <th>السعر</th>
+                <th>الكمية</th>
+                <th>الإجمالي</th>
+                <th>حذف</th>
+              </tr>
+            </thead>
+            <tbody id="cartBody"></tbody>
+          </table>
+
+          <div class="summary-box">
+            <div class="summary-line"><span>المجموع الفرعي:</span><span id="subtotalText">0.00</span></div>
+            <div class="summary-line"><span>الخصم:</span><span id="discountText">0.00</span></div>
+            <div class="summary-line summary-total"><span>الإجمالي النهائي:</span><span id="totalText">0.00</span></div>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
+            <button class="btn-success" style="flex:1; padding:13px; font-size:1.05rem;" onclick="openPaymentModal()">إتمام الدفع (F2)</button>
+            <button class="btn-danger" onclick="clearCart()">إلغاء الفاتورة</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">⚡ أصناف سريعة (بدون باركود)</h3>
+          <div class="quick-grid" id="quickItemsGrid"></div>
+          <div class="shortcuts-hint">
+            <strong>الاختصارات السريعة:</strong><br/>
+            • <code>Shift + A</code> ثم كتابة <code>11</code>: فتح نافذة العروض الخاصة.<br/>
+            • كتابة <code>123</code> في خانة الباركود + <code>Enter</code>: فتح قائمة الخصومات.<br/>
+            • <code>F2</code>: فتح شاشة الدفع السريع.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- شاشة المخزن -->
+    <section id="view-inventory" class="view">
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin-top:0;">إضافة صنف جديد للمخزن</h3>
+        <form onsubmit="addInventoryItem(event)" class="form-grid">
+          <input id="invBarcode" type="text" placeholder="رقم الباركود (اختياري للأصناف السريعة)" />
+          <input id="invName" type="text" placeholder="اسم الصنف" required />
+          <input id="invPrice" type="number" step="0.01" min="0" placeholder="السعر" required />
+          <input id="invQty" type="number" min="0" placeholder="الكمية" required />
+          <label class="full" style="display:flex; gap:8px; align-items:center; font-size:0.9rem;">
+            <input id="invQuick" type="checkbox" style="width:auto;" />
+            إضافة ضمن الأزرار السريعة (بدون باركود)
+          </label>
+          <div class="full">
+            <button class="btn-primary" type="submit">حفظ الصنف</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">قائمة المخزن (الأقل من 5 قطع باللون الأحمر)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>الباركود</th>
+              <th>الاسم</th>
+              <th>السعر</th>
+              <th>الكمية</th>
+              <th>تعديل كمية</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- شاشة تقرير اليوم -->
+    <section id="view-reports" class="view">
+      <div class="card" style="margin-bottom:14px; display:flex; gap:24px; flex-wrap:wrap;">
+        <div><strong>إجمالي مبيعات اليوم:</strong> <span id="reportTotal">0.00</span></div>
+        <div><strong>عدد الفواتير:</strong> <span id="reportCount">0</span></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">سجل عمليات اليوم</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>رقم الفاتورة</th>
+              <th>الوقت</th>
+              <th>العميل</th>
+              <th>الخصم</th>
+              <th>الإجمالي</th>
+              <th>المدفوع</th>
+              <th>الباقي</th>
+            </tr>
+          </thead>
+          <tbody id="reportsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- نافذة العروض الخاصة -->
+  <div id="offersModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🎁 العروض الخاصة</h3>
+        <button class="btn-light" onclick="closeModal('offersModal')">✕</button>
+      </div>
+      <div style="display:grid; gap:10px;">
+        <button class="btn-primary" onclick="applyOffer('عرض توفير العائلة', 25)">عرض توفير العائلة — 25.00</button>
+        <button class="btn-primary" onclick="applyOffer('عرض الفطار اليومي', 15)">عرض الفطار اليومي — 15.00</button>
+        <button class="btn-primary" onclick="applyOffer('كرتونة المشروبات', 60)">كرتونة المشروبات — 60.00</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة الخصومات -->
+  <div id="discountModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🏷️ قائمة الخصومات</h3>
+        <button class="btn-light" onclick="closeModal('discountModal')">✕</button>
+      </div>
+      <div class="form-grid">
+        <select id="discountType" class="full">
+          <option value="percent">نسبة مئوية (%)</option>
+          <option value="fixed">مبلغ ثابت</option>
+        </select>
+        <input id="discountValue" type="number" step="0.01" min="0" placeholder="قيمة الخصم" class="full" />
+      </div>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <button class="btn-light" onclick="quickDiscount('percent', 5)">5%</button>
+        <button class="btn-light" onclick="quickDiscount('percent', 10)">10%</button>
+        <button class="btn-light" onclick="quickDiscount('fixed', 10)">خصم 10</button>
+        <button class="btn-danger" onclick="clearDiscount()">إلغاء الخصم</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-success" onclick="applyCustomDiscount()">تطبيق الخصم</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة الدفع -->
+  <div id="paymentModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>💳 شاشة الدفع</h3>
+        <button class="btn-light" onclick="closeModal('paymentModal')">✕</button>
+      </div>
+      <div class="summary-box">
+        <div class="summary-line"><span>العميل:</span><strong id="payCustomer">عميل نقدي</strong></div>
+        <div class="summary-line"><span>المطلوب دفعه:</span><strong id="payDue">0.00</strong></div>
+      </div>
+      <div style="margin-top:12px;">
+        <label>المبلغ المدفوع:</label>
+        <input id="paidAmount" type="number" step="0.01" min="0" oninput="calcChange()" placeholder="أدخل المبلغ المدفوع" />
+      </div>
+      <div class="summary-line" style="margin-top:12px; font-size:1.2rem;">
+        <span>الباقي للعميل:</span>
+        <strong id="changeAmount" style="color:var(--success);">0.00</strong>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-success" onclick="confirmSale(true)">تأكيد وطباعة الفاتورة</button>
+        <button class="btn-primary" onclick="confirmSale(false)">تأكيد فقط</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- منطقة الطباعة -->
+  <div id="receiptArea"></div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'pos_supermarket_v1';
+
+    const defaultState = {
+      inventory: [
+        { barcode: '1001', name: 'حليب كامل الدسم 1 لتر', price: 35, qty: 20, quick: false },
+        { barcode: '1002', name: 'أرز مصري 1 كجم', price: 32, qty: 4, quick: false },
+        { barcode: '1003', name: 'زيت عباد الشمس', price: 75, qty: 12, quick: false },
+        { barcode: 'Q1', name: 'عيش بلدي', price: 2, qty: 100, quick: true },
+        { barcode: 'Q2', name: 'طماطم بلدي', price: 15, qty: 30, quick: true },
+        { barcode: 'Q3', name: 'موز', price: 25, qty: 18, quick: true }
+      ],
+      sales: []
+    };
+
+    let state = loadState();
+    let cart = [];
+    let discount = { type: null, value: 0 };
+    let shiftASeen = false;
+    let offerDigits = '';
+    let qrScanner = null;
+    let cameraActive = false;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          inventory: Array.isArray(parsed.inventory) ? parsed.inventory : structuredClone(defaultState.inventory),
+          sales: Array.isArray(parsed.sales) ? parsed.sales : []
+        };
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderInventory();
+      renderQuickItems();
+      renderReports();
+      updateLowStockBadge();
+    }
+
+    // صوت الكاشير عبر Web Audio API
+    function playTone(freq = 950, duration = 0.09, type = 'sine') {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.value = 0.14;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, duration * 1000);
+      } catch {}
+    }
+    function beepSingle() { playTone(1050, 0.09, 'sine'); }
+    function beepDouble() {
+      playTone(1200, 0.09, 'triangle');
+      setTimeout(() => playTone(1450, 0.12, 'triangle'), 130);
+    }
+    function beepError() { playTone(260, 0.2, 'sawtooth'); }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function switchView(name) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      if (name === 'pos') focusBarcode();
+    }
+
+    function focusBarcode() {
+      setTimeout(() => {
+        const el = document.getElementById('barcodeInput');
+        if (el && document.getElementById('view-pos').classList.contains('active')) el.focus();
+      }, 60);
+    }
+
+    function updateLowStockBadge() {
+      const count = state.inventory.filter(i => Number(i.qty) < 5).length;
+      const badge = document.getElementById('lowStockBadge');
+      badge.textContent = `نواقص: ${count}`;
+    }
+
+    function handleBarcodeSubmit() {
+      const input = document.getElementById('barcodeInput');
+      const code = input.value.trim();
+      input.value = '';
+      if (!code) return;
+
+      if (code === '123') {
+        beepDouble();
+        openDiscountModal();
+        return;
+      }
+
+      const item = state.inventory.find(i => String(i.barcode) === code);
+      if (!item) {
+        beepError();
+        showToast('الصنف غير موجود في المخزن');
+        return;
+      }
+      addToCart(item);
+    }
+
+    function addToCart(item) {
+      const existing = cart.find(c => c.barcode === item.barcode);
+      const currentQty = existing ? existing.qty : 0;
+      if (currentQty + 1 > item.qty) {
+        beepError();
+        showToast(`الكمية المتاحة في المخزن: ${item.qty}`);
+        return;
+      }
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ barcode: item.barcode, name: item.name, price: Number(item.price), qty: 1 });
+      }
+      beepSingle();
+      renderCart();
+    }
+
+    function changeCartQty(idx, delta) {
+      const entry = cart[idx];
+      if (!entry) return;
+      const invItem = state.inventory.find(i => i.barcode === entry.barcode);
+      const nextQty = entry.qty + delta;
+      if (nextQty <= 0) {
+        cart.splice(idx, 1);
+      } else if (invItem && nextQty > invItem.qty) {
+        beepError();
+        showToast('تجاوزت الكمية المتوفرة في المخزن');
+        return;
+      } else {
+        entry.qty = nextQty;
+      }
+      beepSingle();
+      renderCart();
+    }
+
+    function removeCartItem(idx) {
+      cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      discount = { type: null, value: 0 };
+      renderCart();
+      focusBarcode();
+    }
+
+    function getTotals() {
+      const subtotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
+      let discAmount = 0;
+      if (discount.type === 'percent') discAmount = subtotal * (discount.value / 100);
+      if (discount.type === 'fixed') discAmount = Math.min(subtotal, discount.value);
+      const total = Math.max(0, subtotal - discAmount);
+      return { subtotal, discAmount, total };
+    }
+
+    function renderCart() {
+      const tbody = document.getElementById('cartBody');
+      tbody.innerHTML = '';
+      cart.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${item.name}</td>
+          <td>${item.price.toFixed(2)}</td>
+          <td>
+            <button class="btn-light" onclick="changeCartQty(${idx}, -1)">-</button>
+            <strong style="margin:0 6px;">${item.qty}</strong>
+            <button class="btn-light" onclick="changeCartQty(${idx}, 1)">+</button>
+          </td>
+          <td>${(item.price * item.qty).toFixed(2)}</td>
+          <td><button class="btn-danger" onclick="removeCartItem(${idx})">✕</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+      const { subtotal, discAmount, total } = getTotals();
+      document.getElementById('subtotalText').textContent = subtotal.toFixed(2);
+      document.getElementById('discountText').textContent = discAmount.toFixed(2);
+      document.getElementById('totalText').textContent = total.toFixed(2);
+    }
+
+    function renderQuickItems() {
+      const grid = document.getElementById('quickItemsGrid');
+      grid.innerHTML = '';
+      state.inventory.filter(i => i.quick).forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'quick-btn';
+        btn.innerHTML = `${item.name}<small>${Number(item.price).toFixed(2)}</small>`;
+        btn.onclick = () => addToCart(item);
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderInventory() {
+      const tbody = document.getElementById('inventoryBody');
+      tbody.innerHTML = '';
+      state.inventory.forEach((item, idx) => {
+        const isLow = Number(item.qty) < 5;
+        const tr = document.createElement('tr');
+        if (isLow) tr.classList.add('low-stock');
+        tr.innerHTML = `
+          <td>${item.barcode || '-'}</td>
+          <td>${item.name}</td>
+          <td>${Number(item.price).toFixed(2)}</td>
+          <td>${item.qty}</td>
+          <td>
+            <button class="btn-light" onclick="adjustInvQty(${idx}, -1)">-</button>
+            <button class="btn-light" onclick="adjustInvQty(${idx}, 1)">+</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function adjustInvQty(idx, delta) {
+      state.inventory[idx].qty = Math.max(0, Number(state.inventory[idx].qty) + delta);
+      saveState();
+    }
+
+    function addInventoryItem(e) {
+      e.preventDefault();
+      const barcode = document.getElementById('invBarcode').value.trim() || ('AUTO-' + Date.now().toString().slice(-5));
+      const name = document.getElementById('invName').value.trim();
+      const price = parseFloat(document.getElementById('invPrice').value);
+      const qty = parseInt(document.getElementById('invQty').value, 10);
+      const quick = document.getElementById('invQuick').checked;
+
+      state.inventory.push({ barcode, name, price, qty, quick });
+      saveState();
+      e.target.reset();
+      beepDouble();
+      showToast('تمت إضافة الصنف للمخزن');
+    }
+
+    // العروض والخصومات
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); focusBarcode(); }
+
+    function openOffersModal() { beepDouble(); openModal('offersModal'); }
+    function applyOffer(name, price) {
+      cart.push({ barcode: 'OFFER-' + Date.now().toString().slice(-4), name, price, qty: 1 });
+      beepDouble();
+      renderCart();
+      closeModal('offersModal');
+      showToast('تمت إضافة العرض للفاتورة');
+    }
+
+    function openDiscountModal() { openModal('discountModal'); }
+    function quickDiscount(type, value) {
+      discount = { type, value };
+      beepDouble();
+      renderCart();
+      closeModal('discountModal');
+    }
+    function applyCustomDiscount() {
+      const type = document.getElementById('discountType').value;
+      const value = parseFloat(document.getElementById('discountValue').value) || 0;
+      discount = { type, value };
+      beepDouble();
+      renderCart();
+      closeModal('discountModal');
+    }
+    function clearDiscount() {
+      discount = { type: null, value: 0 };
+      renderCart();
+      closeModal('discountModal');
+    }
+
+    // الدفع والطباعة
+    function openPaymentModal() {
+      if (cart.length === 0) {
+        beepError();
+        showToast('السلة فارغة');
+        return;
+      }
+      const { total } = getTotals();
+      document.getElementById('payCustomer').textContent = document.getElementById('customerType').value;
+      document.getElementById('payDue').textContent = total.toFixed(2);
+      document.getElementById('paidAmount').value = total.toFixed(2);
+      calcChange();
+      openModal('paymentModal');
+    }
+
+    function calcChange() {
+      const { total } = getTotals();
+      const paid = parseFloat(document.getElementById('paidAmount').value) || 0;
+      const change = Math.max(0, paid - total);
+      document.getElementById('changeAmount').textContent = change.toFixed(2);
+    }
+
+    function confirmSale(shouldPrint) {
+      const { subtotal, discAmount, total } = getTotals();
+      const paid = parseFloat(document.getElementById('paidAmount').value) || 0;
+      const change = Math.max(0, paid - total);
+      const customer = document.getElementById('customerType').value;
+
+      // خصم المخزون
+      cart.forEach(item => {
+        const inv = state.inventory.find(i => i.barcode === item.barcode);
+        if (inv) inv.qty = Math.max(0, Number(inv.qty) - item.qty);
+      });
+
+      const sale = {
+        id: 'INV-' + Date.now().toString().slice(-6),
+        time: new Date().toLocaleTimeString('ar-EG'),
+        date: new Date().toISOString().slice(0, 10),
+        customer,
+        items: structuredClone(cart),
+        subtotal,
+        discount: discAmount,
+        total,
+        paid,
+        change
+      };
+      state.sales.unshift(sale);
+      saveState();
+      beepDouble();
+      closeModal('paymentModal');
+
+      if (shouldPrint) printReceipt(sale);
+      clearCart();
+      showToast('تم إتمام البيع بنجاح');
+    }
+
+    function printReceipt(sale) {
+      const rows = sale.items.map(i => `
+        <tr><td>${i.name}</td><td>${i.qty}</td><td>${(i.price * i.qty).toFixed(2)}</td></tr>
+      `).join('');
+      document.getElementById('receiptArea').innerHTML = `
+        <h2>سوبر ماركت</h2>
+        <p>فاتورة: ${sale.id} | ${sale.time}</p>
+        <p>العميل: ${sale.customer}</p>
+        <table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
+        <p>الخصم: ${sale.discount.toFixed(2)}</p>
+        <p><strong>الإجمالي: ${sale.total.toFixed(2)}</strong></p>
+        <p>المدفوع: ${sale.paid.toFixed(2)} | الباقي: ${sale.change.toFixed(2)}</p>
+        <p>شكراً لتسوقكم معنا</p>
+      `;
+      window.print();
+    }
+
+    function renderReports() {
+      const today = new Date().toISOString().slice(0, 10);
+      const todaySales = state.sales.filter(s => s.date === today);
+      const sum = todaySales.reduce((acc, s) => acc + s.total, 0);
+      document.getElementById('reportTotal').textContent = sum.toFixed(2);
+      document.getElementById('reportCount').textContent = todaySales.length;
+
+      const tbody = document.getElementById('reportsBody');
+      tbody.innerHTML = '';
+      todaySales.forEach(s => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${s.id}</td><td>${s.time}</td><td>${s.customer}</td>
+          <td>${s.discount.toFixed(2)}</td><td>${s.total.toFixed(2)}</td>
+          <td>${s.paid.toFixed(2)}</td><td>${s.change.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // الكاميرا
+    async function toggleCamera() {
+      const box = document.getElementById('cameraBox');
+      if (!cameraActive) {
+        if (!window.Html5Qrcode) {
+          showToast('مكتبة الكاميرا تحتاج اتصال إنترنت');
+          return;
+        }
+        box.style.display = 'block';
+        qrScanner = new Html5Qrcode('qr-reader');
+        try {
+          await qrScanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: 220 },
+            (decodedText) => {
+              document.getElementById('barcodeInput').value = decodedText;
+              handleBarcodeSubmit();
+            }
+          );
+          cameraActive = true;
+        } catch {
+          showToast('تعذر فتح الكاميرا');
+          box.style.display = 'none';
+        }
+      } else {
+        await qrScanner.stop();
+        qrScanner.clear();
+        box.style.display = 'none';
+        cameraActive = false;
+      }
+    }
+
+    // تصدير واستيراد JSON
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pos-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (Array.isArray(data.inventory)) {
+            state = { inventory: data.inventory, sales: Array.isArray(data.sales) ? data.sales : [] };
+            saveState();
+            beepDouble();
+            showToast('تم استرجاع النسخة الاحتياطية');
+          }
+        } catch {
+          beepError();
+          showToast('ملف JSON غير صالح');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // اختصارات الكيبورد
+    document.getElementById('barcodeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleBarcodeSubmit();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        openPaymentModal();
+        return;
+      }
+      if (e.shiftKey && (e.key === 'A' || e.key === 'a' || e.key === 'ش')) {
+        shiftASeen = true;
+        offerDigits = '';
+        return;
+      }
+      if (shiftASeen && /^[0-9]$/.test(e.key)) {
+        offerDigits += e.key;
+        if (offerDigits.endsWith('11')) {
+          shiftASeen = false;
+          offerDigits = '';
+          openOffersModal();
+        }
+      }
+    });
+
+    // تهيئة أولية
+    saveState();
+    renderCart();
+    focusBarcode();
+  </script>
+</body>
+</html>
